@@ -856,6 +856,18 @@ async function stageRandom(count) {
     state.classNameById = Object.fromEntries(state.classes.map(c => [c.id, c.name]));
     state.allImages = data.images || [];
 
+    // Hoist the fresh batch to the top so focus starts at index 0 and `j`
+    // walks the whole batch; otherwise it lands mid-list and items are missed.
+    const stagedKeys = new Set(
+      (res.staged || []).map(s => `${s.category}/${s.filename}`),
+    );
+    const isFresh = im => im.location === "staging"
+      && stagedKeys.has(`${im.category}/${im.filename}`);
+    state.allImages = [
+      ...state.allImages.filter(isFresh),
+      ...state.allImages.filter(im => !isFresh(im)),
+    ];
+
     // Reset the filter to "all" with no category so the freshly staged
     // images are guaranteed visible regardless of any prior filter.
     state.filter.categories.clear();
@@ -868,17 +880,8 @@ async function stageRandom(count) {
     applyFilter();
     renderLabelClassFilter();
 
-    // Focus the first newly staged image when we can locate it.
-    let idx = state.filtered.length ? 0 : -1;
-    const first = (res.staged && res.staged[0]) || null;
-    if (first) {
-      const found = state.filtered.findIndex(
-        im => im.location === "staging"
-          && im.category === first.category
-          && im.filename === first.filename,
-      );
-      if (found >= 0) idx = found;
-    }
+    // Fresh batch is hoisted, so the start of the list is its first item.
+    const idx = state.filtered.length ? 0 : -1;
     state.currentIdx = idx;
     renderImageList();
     if (idx >= 0) await loadAt(idx);
