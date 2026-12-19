@@ -212,6 +212,8 @@ def main() -> int:
             motion_detector=motion_detector,
             zone_index=zone_index,
             notifier=notifier.enqueue,
+            alert_min_hit_ratio=cfg.notify.min_hit_ratio,
+            alert_hit_window_s=cfg.notify.hit_window_s,
         )
         t = threading.Thread(
             target=recorder.run,

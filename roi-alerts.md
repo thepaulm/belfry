@@ -29,6 +29,7 @@ These two helpers are **duplicated** in `dvr/zones.py` (py3.14) and `inference/z
 
 - `inference/zones.py:ZoneIndex` caches one camera's enabled ROIs + rules from config.db, refreshed every ~15 s on a monotonic timer (tiny tables, edits rare → negligible at 1 fps).
 - In `EventRecorder._update_runs`, every frame's best detection per class is tested via `ZoneIndex.matches(cls, conf, bbox)`. A match fires when class + region-membership + `conf ≥ min_conf` all hold.
+- **Persistence gate**: a rule fires only once it has matched in ≥ `min_hit_ratio` of the inference ticks over the trailing `hit_window_s` (default 0.4 over 5 s → 2 hits at 1 fps), so a single-frame false positive can't alert. Hit timestamps live in `recorder._rule_hits` per rule and span runs. Global, in the `alerts:` block; `min_hit_ratio: 0` restores fire-on-first-match.
 - **Dedup**: one alert per event-*run* — `_Run.alerted_rule_ids` tracks rules already fired during the run (cleared on close). A **per-rule cooldown** (`recorder._rule_last_fired`, `cooldown_s`) spans run boundaries so a subject pacing in/out of a zone doesn't re-alert. Default cooldown 60 s (`alerts.default_cooldown_s`, overridable per rule).
 - Fires at run **entry** (not close), so push latency is ~1–2 s rather than ≥ `cooldown_s`.
 - On fire: write an `alerts` row, save a fire-time thumbnail (the class bbox + the ROI outline in yellow baked in, under `thumbs/<cam>/alerts/<day>/<ts>_<cls>.jpg`), and enqueue a push job (no-op if push is off).
@@ -58,6 +59,8 @@ alerts:
   # fcm_credentials_path: /etc/belfry/fcm-service-account.json
   # fcm_project_id: ""        # optional; read from the JSON if omitted
   default_cooldown_s: 60
+  min_hit_ratio: 0.4        # persistence gate (0 = off)
+  hit_window_s: 5
 ```
 
 **External setup (not in the repo; for belfry this is done for Android — Firebase project `belfry-alerts`):**

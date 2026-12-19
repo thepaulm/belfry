@@ -67,6 +67,8 @@ alerts:
   # fcm_credentials_path: /etc/belfry/fcm-service-account.json
   # fcm_project_id: ""        # optional; read from the JSON if omitted
   default_cooldown_s: 60       # min seconds between alerts for one rule
+  min_hit_ratio: 0.4           # rule must match in >=40% of ticks over the window (0 = off)
+  hit_window_s: 5              # trailing window for min_hit_ratio
 
 sets:
   - id: set1

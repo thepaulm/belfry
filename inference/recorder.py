@@ -26,10 +26,12 @@ is one row, not 12 rows.
 from __future__ import annotations
 
 import json
+import math
 import logging
 import sqlite3
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -141,6 +143,8 @@ class EventRecorder:
         motion_detector: MotionDetector | None = None,
         zone_index: ZoneIndex | None = None,
         notifier=None,
+        alert_min_hit_ratio: float = 0.0,
+        alert_hit_window_s: float = 5.0,
     ) -> None:
         self.camera_name = camera_name
         self.rtsp_url = rtsp_url
@@ -159,6 +163,16 @@ class EventRecorder:
         # boundaries (a person pacing in/out of a zone doesn't re-alert
         # every time a new run opens).
         self._rule_last_fired: dict[int, float] = {}
+        # Persistence gate: a rule fires only once it has matched in at
+        # least alert_min_hit_ratio of the inference ticks in the trailing
+        # alert_hit_window_s, so a one-frame false positive can't alert.
+        # Hit timestamps per rule; spans runs like _rule_last_fired.
+        self.alert_hit_window_s = float(alert_hit_window_s)
+        expected_ticks = self.alert_hit_window_s / self.frame_interval_s
+        self.alert_required_hits = max(
+            1, math.ceil(round(float(alert_min_hit_ratio) * expected_ticks, 6))
+        )
+        self._rule_hits: dict[int, deque[float]] = {}
         # Active runs keyed by class. Multiple classes can run concurrently
         # on the same camera (a person walking a dog).
         self._runs: dict[str, _Run] = {}
@@ -455,6 +469,8 @@ class EventRecorder:
     def _evaluate_alerts(self, run: _Run, cls: str, det: Detection, ts: float, frame) -> None:
         for m in self.zone_index.matches(cls, det.conf, det.bbox):
             rid = m["rule_id"]
+            if not self._record_hit(rid, ts):
+                continue  # not persistent enough yet
             if rid in run.alerted_rule_ids:
                 continue  # already fired for this run
             last = self._rule_last_fired.get(rid, 0.0)
@@ -463,6 +479,15 @@ class EventRecorder:
             self._fire_alert(m, cls, det, ts, frame)
             run.alerted_rule_ids.add(rid)
             self._rule_last_fired[rid] = ts
+
+    def _record_hit(self, rule_id: int, ts: float) -> bool:
+        """Log a match for rule_id at ts; True once the trailing window
+        holds enough hits to fire."""
+        hits = self._rule_hits.setdefault(rule_id, deque())
+        hits.append(ts)
+        while hits and ts - hits[0] >= self.alert_hit_window_s:
+            hits.popleft()
+        return len(hits) >= self.alert_required_hits
 
     def _fire_alert(self, match: dict, cls: str, det: Detection, ts: float, frame) -> None:
         thumb_rel = self._save_alert_thumb(frame, det.bbox, cls, match["polygon"], ts)

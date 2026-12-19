@@ -113,6 +113,10 @@ class Notify:
     fcm_project_id: str
     # Default per-rule cooldown when a rule doesn't specify one.
     default_cooldown_s: int
+    # Persistence gate: a rule must match in >= this fraction of inference
+    # ticks over the trailing window before it fires. 0 disables the gate.
+    min_hit_ratio: float
+    hit_window_s: float
 
 
 @dataclass(frozen=True)
@@ -206,6 +210,8 @@ def _load_notify(raw: dict, project_root: Path) -> Notify:
         fcm_credentials_path=(_resolve(creds, project_root) if creds else None),
         fcm_project_id=str(block.get("fcm_project_id", "")),
         default_cooldown_s=int(block.get("default_cooldown_s", 60)),
+        min_hit_ratio=float(block.get("min_hit_ratio", 0.4)),
+        hit_window_s=float(block.get("hit_window_s", 5)),
     )
 
 
