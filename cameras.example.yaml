@@ -79,6 +79,8 @@ sets:
         enabled: true
         inference: true     # opt-in per camera; default false
         # motion: true      # opt-in per camera; null falls back to inference.motion.enabled
+        # alert_min_hit_ratio: 0.6  # per-camera override of alerts.min_hit_ratio
+        # alert_hit_window_s: 2     # per-camera override of alerts.hit_window_s
         rtsp: rtsp://admin:CHANGEME@192.168.1.10:8554/Streaming/Channels/101
 
   - id: set2

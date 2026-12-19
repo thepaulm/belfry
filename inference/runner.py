@@ -201,6 +201,10 @@ def main() -> int:
             )
             logger.info("motion detector enabled for %s", cam.name)
         zone_index = ZoneIndex(inf.config_db_path, cam.name)
+        hit_ratio, hit_window_s = cfg.notify.hit_gate_for(cam)
+        logger.info(
+            "alert gate for %s: %.0f%% over %.1fs", cam.name, hit_ratio * 100, hit_window_s
+        )
         recorder = EventRecorder(
             camera_name=cam.name,
             rtsp_url=loopback_rtsp,
@@ -212,8 +216,8 @@ def main() -> int:
             motion_detector=motion_detector,
             zone_index=zone_index,
             notifier=notifier.enqueue,
-            alert_min_hit_ratio=cfg.notify.min_hit_ratio,
-            alert_hit_window_s=cfg.notify.hit_window_s,
+            alert_min_hit_ratio=hit_ratio,
+            alert_hit_window_s=hit_window_s,
         )
         t = threading.Thread(
             target=recorder.run,

@@ -19,6 +19,10 @@ class Camera:
     # where wind-blown vegetation or repeated light/shadow play would
     # produce a torrent of false positives.
     motion: bool | None = None
+    # Per-camera override for the ROI-alert persistence gate. None falls
+    # back to the global ``alerts.min_hit_ratio`` / ``alerts.hit_window_s``.
+    alert_min_hit_ratio: float | None = None
+    alert_hit_window_s: float | None = None
 
     def hls_url(self, base: str) -> str:
         return f"{base.rstrip('/')}/{self.name}/index.m3u8"
@@ -118,6 +122,13 @@ class Notify:
     min_hit_ratio: float
     hit_window_s: float
 
+    def hit_gate_for(self, cam: "Camera") -> tuple[float, float]:
+        """Effective (min_hit_ratio, hit_window_s) for a camera: per-cam
+        override wins, global default fills in when the cam is unset."""
+        ratio = self.min_hit_ratio if cam.alert_min_hit_ratio is None else cam.alert_min_hit_ratio
+        window = self.hit_window_s if cam.alert_hit_window_s is None else cam.alert_hit_window_s
+        return ratio, window
+
 
 @dataclass(frozen=True)
 class Config:
@@ -203,6 +214,10 @@ def _load_inference(raw: dict, project_root: Path, recording: Recording) -> Infe
     )
 
 
+def _opt_float(v) -> float | None:
+    return None if v is None else float(v)
+
+
 def _load_notify(raw: dict, project_root: Path) -> Notify:
     block = raw.get("alerts") or {}
     creds = block.get("fcm_credentials_path")
@@ -232,6 +247,8 @@ def load_config(path: Path | str = "cameras.yaml") -> Config:
                     enabled=bool(c.get("enabled", True)),
                     inference=bool(c.get("inference", False)),
                     motion=(None if c.get("motion") is None else bool(c.get("motion"))),
+                    alert_min_hit_ratio=_opt_float(c.get("alert_min_hit_ratio")),
+                    alert_hit_window_s=_opt_float(c.get("alert_hit_window_s")),
                 )
                 for c in (s.get("cameras") or [])
             ),
